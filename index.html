@@ -1209,6 +1209,9 @@ const money = v => v==null? "" : "$"+Number(v).toFixed(2);
           '<div class="bfields">' +
             field("Type",       esc(r.type)) +
             field("Proof",      r.proof != null ? fmt(r.proof, 0) : "") +
+            // Bottler + Age (2026-12-01); a number of years, "NAS" or "Unaged"
+            field("Age",        r.age != null ? (typeof r.age === "number" ? fmt(r.age, r.age % 1 ? 1 : 0) + " yr" : esc(r.age)) : "") +
+            field("Bottler",    esc(r.bottler)) +
             field("Bottle",     r.size  != null ? fmt(r.size, 0) + " ml" : "") +
             field("Shelf",      r.shelf ? "<b>" + esc(r.shelf) + "</b>" : "") +
             field("Remaining",  amountCell(r.amt, r)) +
@@ -1672,6 +1675,10 @@ const TBL_PREFS = "tbl:";
 // then right, then the other places. Anything unrecognised sorts after those.
 const SHELF_ORDER = ["L6","L5","L4","L3","L2","L1","C5","C4","C3","C2","C1","R6","R5","R4","R3","R2","R1",
   "Kitchen Refrigerator","Garage Refrigerator","Basement Refrigerator","Office Floor"];
+// Age column helpers (2026-12-01). Numbers show as "12 yr"; NAS / Unaged as written.
+// Sorting: Unaged counts as 0 years; NAS has no number, so it sorts with the blanks.
+const ageText = v => v==null || v==="" ? "" : (typeof v==="number" ? `${v} yr` : esc(v));
+const ageRank = v => typeof v==="number" ? v : (v==="Unaged" ? 0 : null);
 const shelfRank = s => { if (!s) return null; const i = SHELF_ORDER.indexOf(s); return i < 0 ? 100 : i; };
 function tblLoad(table){ try { return JSON.parse(localStorage.getItem(TBL_PREFS + table.id) || "{}"); } catch(e) { return {}; } }
 function tblSave(table, state){
@@ -2233,6 +2240,8 @@ function amtLeft(v, r){
      fmt:(v,r)=>`<input type="checkbox" class="rowsel" data-n="${esc(keyOf(r))}"${picked.has(keyOf(r))?" checked":""}>`},
     {key:"ingredient",label:"Ingredient",fmt:v=>dlink(v)},
     {key:"brand",label:"Brand"},
+    // Who bottled/released it (2026-12-01). Blank when not confirmed.
+    {key:"bottler",label:"Bottler",fmt:v=>v?esc(v):""},
     {key:"type",label:"Type",fmt:v=>`<span class="pill">${esc(v)}</span>`},
     // Cabinet shelf (L6–L1 left, C5–C1 centre, R6–R1 right). Blank until recorded.
     {key:"shelf",label:"Shelf",fmt:v=>v?`<b>${esc(v)}</b>`:"",sort:r=>shelfRank(r.shelf)},
@@ -2246,6 +2255,8 @@ function amtLeft(v, r){
      sort:r=>bottleTags(r).rumx.length},
     {key:"lastRated",label:"Last rated",fmt:v=>v==null?"":esc(v)},
     {key:"proof",label:"Proof",cls:"num"},
+    // Label age statement in years, or NAS / Unaged (2026-12-01)
+    {key:"age",label:"Age",cls:"num",fmt:v=>ageText(v),sort:r=>ageRank(r.age)},
     {key:"amt",label:"Amt left",cls:"num",fmt:(v,r)=>amtLeft(v,r)},
     {key:"checked",label:"Last checked",fmt:v=>v?esc(v):""},
     {key:"cost",label:"Cost",cls:"num",fmt:money},
@@ -2274,7 +2285,7 @@ function amtLeft(v, r){
 
   st.filter=r=>{
     const q=$("#ing-q").value.toLowerCase(), t=$("#ing-type").value;
-    const hit=!q || (r.ingredient+" "+r.brand+" "+(r.origin||"")+" "+(r.shelf||"")).toLowerCase().includes(q);
+    const hit=!q || (r.ingredient+" "+r.brand+" "+(r.origin||"")+" "+(r.shelf||"")+" "+(r.bottler||"")).toLowerCase().includes(q);
     const typeOk = ingQuick ? matchQuick(ingQuick,r.type) : (!t || r.type===t);
     return hit && typeOk && inScope(r) && TFI.matches(r);
   };
@@ -2637,7 +2648,10 @@ function openDrink(name){
       rec.ingredients.map(i=>`<div class="ming"><span class="a">${esc(i.amount||"")}</span>`+
         `<span>${esc(i.ingredient)}</span></div>`).join("")}</div>`;
   } else if(bott){
-    const bits=[bott.brand,bott.type,bott.proof!=null?bott.proof+" proof":null,
+    const bits=[bott.brand,
+                bott.bottler && bott.bottler!==bott.brand ? "Bottled by "+bott.bottler : null,
+                bott.type,bott.proof!=null?bott.proof+" proof":null,
+                bott.age!=null ? (typeof bott.age==="number" ? bott.age+" yr" : bott.age) : null,
                 bott.origin,bott.cost!=null?money(bott.cost):null].filter(Boolean);
     recipeHtml = `<div class="msec"><h4>Bottle</h4><div class="mprep">${esc(bits.join(" · "))}</div></div>`;
   }
@@ -2713,7 +2727,10 @@ function openDrink(name){
     <div class="mhead">
       <button class="mclose" aria-label="Close">&times;</button>
       <h3>${esc(name)}</h3>
-      <div class="sub">${esc(cat)}${bott?.brand?" · "+esc(bott.brand):""}</div>
+      <div class="sub">${esc(cat)}${bott?.brand?" · "+esc(bott.brand):""}${
+        /* age + bottler (2026-12-01); bottler only when it differs from the brand */
+        bott?.age!=null?" · "+ageText(bott.age):""}${
+        bott?.bottler && bott.bottler!==bott.brand?" · Bottled by "+esc(bott.bottler):""}</div>
     </div>
     <div class="mbody">
       ${imgSlot}

@@ -10,7 +10,7 @@
    without it, iOS would happily show last month's numbers forever.
    =========================================================================== */
 
-const CACHE_VERSION = "lastcall-20261201-1341";      // rewritten automatically on publish
+const CACHE_VERSION = "lastcall-20261201-1428";      // rewritten automatically on publish
 const FILES = [
   "./",
   "./index.html",
